@@ -19,12 +19,22 @@ button{flex:1;min-height:52px;border-radius:12px;border:0;font:700 16px Poppins,
 #chg{background:rgba(255,255,255,.12);color:#fff;flex:.7}
 button:focus-visible{outline:3px solid #ffb267;outline-offset:2px}
 #file{display:none}
+#ov{display:none;position:fixed;inset:0;z-index:9;background:rgba(10,5,2,.94);flex-direction:column;align-items:center;justify-content:center;padding:16px 14px calc(16px + env(safe-area-inset-bottom));gap:12px}
+#ov.on{display:flex}
+#ovimg{width:100%;max-width:560px;border-radius:10px;-webkit-touch-callout:default;user-select:auto}
+#ovtxt{margin:0;max-width:560px;text-align:center;font-size:15px;line-height:1.45;color:#ffe3c8}
+#ovx{flex:none;width:100%;max-width:560px;background:rgba(255,255,255,.12);color:#fff}
 </style>
 </head>
 <body>
 <canvas id="cv" width="1080" height="1080" aria-label="Affiche des 1 an du RJECI. Touche pour ajouter ta photo."></canvas>
 <div id="bar"><button id="chg" type="button">Changer</button><button id="dl" type="button">Télécharger</button></div>
 <input type="file" id="file" accept="image/*">
+<div id="ov" role="dialog" aria-modal="true" aria-label="Ton affiche">
+ <img id="ovimg" alt="Ton affiche des 1 an du RJECI">
+ <p id="ovtxt"></p>
+ <button id="ovx" type="button">Fermer</button>
+</div>
 <script>
 {
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
@@ -118,20 +128,38 @@ const stop = () => { drag = null; };
 cv.addEventListener('pointerup', stop);
 cv.addEventListener('pointercancel', stop);
 
+// Tout se fait de façon synchrone dans le toucher du bouton : sinon les téléphones bloquent.
+const UA = navigator.userAgent;
+const IOS = /iPad|iPhone|iPod/.test(UA) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const INAPP = /FBAN|FBAV|FB_IAB|Instagram|TikTok|musical_ly|Bytedance|Snapchat|Line\/|WhatsApp|; wv\)/i.test(UA);
+const NAME = 'affiche-1an-RJECI.jpg';
+const ov = document.getElementById('ov'), ovImg = document.getElementById('ovimg'), ovTxt = document.getElementById('ovtxt');
+
+function toBlob(dataUrl) {
+  const bin = atob(dataUrl.split(',')[1]), u = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  return new Blob([u], {type: 'image/jpeg'});
+}
+function showImage(url, txt) {
+  ovImg.src = url; ovTxt.textContent = txt; ov.classList.add('on');
+}
 document.getElementById('dl').addEventListener('click', () => {
   draw();
-  cv.toBlob(async b => {
-    const name = 'affiche-1an-RJECI.jpg';
-    const f = new File([b], name, {type: 'image/jpeg'});
-    const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-    if (ios && navigator.canShare && navigator.canShare({files: [f]})) {
-      try { await navigator.share({files: [f]}); return; } catch (e) { if (e.name === 'AbortError') return; }
-    }
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(b); a.download = name;
-    document.body.appendChild(a); a.click(); a.remove();
-  }, 'image/jpeg', 0.93);
+  const url = cv.toDataURL('image/jpeg', 0.92);
+  const hold = "Appuie longuement sur l'image, puis « Enregistrer l'image ».";
+  // navigateur intégré (WhatsApp, Facebook, TikTok...) : le téléchargement y est bloqué
+  if (INAPP) {
+    showImage(url, hold + (IOS ? "" : " Ou ouvre ce lien dans Chrome pour le télécharger directement."));
+    return;
+  }
+  // téléchargement direct, sur iPhone comme sur Android
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(toBlob(url)); a.download = NAME;
+  document.body.appendChild(a); a.click(); a.remove();
+  // sur iPhone le fichier va dans l'app Fichiers : on laisse aussi l'image pour l'enregistrer dans Photos
+  if (IOS) setTimeout(() => showImage(url, "Téléchargée dans l'app Fichiers. Pour l'avoir dans Photos : " + hold.charAt(0).toLowerCase() + hold.slice(1)), 600);
 });
+document.getElementById('ovx').addEventListener('click', () => ov.classList.remove('on'));
 }
 </script>
 </body>
